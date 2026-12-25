@@ -70,22 +70,14 @@ Use the included Chrome extension in [`chrome-extension/`](./chrome-extension) f
 
 ---
 
-## Building the Android App (APK)
-Requires **Node.js 18+**, **JDK 17**, and the **Android SDK** (`ANDROID_HOME` configured).
+## Android App (1-Tap Install)
+You don't need Android Studio or Java to use Simmerly on Android:
 
-1. Set your deployed Vercel URL in `.env.local`:
-   ```env
-   NEXT_PUBLIC_API_BASE_URL=https://your-app.vercel.app
-   ```
-2. Build the debug APK:
-   ```bash
-   npm run android:apk
-   ```
-3. The APK is output to:
-   ```
-   android/app/build/outputs/apk/debug/app-debug.apk
-   ```
-4. Install via USB or Wireless ADB (`adb install -r android/app/build/outputs/apk/debug/app-debug.apk`), or copy the APK to your phone.
+1. Download **`simmerly-v1.0.0.apk`** from the [Releases](https://github.com/basymbhamani/simmerly/releases) page and install it on your phone.
+2. Open **Simmerly**, enter your deployed Vercel URL once (e.g. `https://your-app.vercel.app`), and tap **Connect**.
+3. Tap **Continue with Google** to sync your recipes in real time.
+
+*(Prefer to build from source? Run `npm run android:universal-apk` with Node.js 18+, JDK 17, and the Android SDK.)*
 
 ---
 

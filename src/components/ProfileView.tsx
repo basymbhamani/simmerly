@@ -1,13 +1,15 @@
 'use client';
 
 import React, { useState } from 'react';
-import { LogOut, Moon, Scale, Sun, UploadCloud } from 'lucide-react';
+import { Globe, LogOut, Moon, Scale, Sun, UploadCloud } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
+import { isNativeAndroidApp } from '@/lib/firebase';
 import { UnitSystem } from '@/lib/units';
 
 export function ProfileView() {
   const {
     user,
+    apiBaseUrl,
     recipes,
     folders,
     darkMode,
@@ -16,8 +18,12 @@ export function ProfileView() {
     setUnitSystem,
     signInWithGoogle,
     signOut,
+    disconnectServer,
     syncDemoRecipesToCloud,
   } = useApp();
+
+  const isNative = isNativeAndroidApp();
+  const hasBakedUrl = Boolean((process.env.NEXT_PUBLIC_API_BASE_URL || '').trim());
 
   const [authError, setAuthError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -227,6 +233,30 @@ export function ProfileView() {
             />
           </button>
         </div>
+
+        {/* Connected Server (Universal Android APK only) */}
+        {isNative && !hasBakedUrl && (
+          <div className="flex items-center justify-between gap-4 p-5">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                <Globe className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-stone-900 dark:text-white">Server</h3>
+                <p className="truncate text-xs text-stone-500">
+                  {apiBaseUrl ? apiBaseUrl.replace(/^https?:\/\//, '') : 'Offline mode'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={disconnectServer}
+              className="shrink-0 rounded-full border border-stone-200 px-3.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800"
+            >
+              {apiBaseUrl ? 'Change' : 'Connect'}
+            </button>
+          </div>
+        )}
       </section>
     </div>
   );

@@ -3,9 +3,13 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
-  auth,
   checkGoogleRedirectResult,
+  FirebaseWebConfig,
+  getFirebaseAuth,
+  hasValidFirebaseConfig,
+  initFirebaseClient,
   isFirebaseConfigured,
+  isNativeAndroidApp,
   signInWithGoogleAccount,
   signInWithGoogleTokens,
   signOutGoogleAccount,
@@ -53,6 +57,10 @@ interface AppContextValue {
   darkMode: boolean;
   unitSystem: UnitSystem;
   apiBaseUrl: string;
+  needsServerSetup: boolean;
+  connectServer: (serverUrl: string) => Promise<void>;
+  disconnectServer: () => Promise<void>;
+  useOfflineMode: () => void;
   incomingSharedUrl: string | null;
   clearIncomingSharedUrl: () => void;
   incomingClippedPage: ClippedPagePayload | null;
@@ -106,17 +114,22 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(isFirebaseConfigured);
+  const [firebaseReady, setFirebaseReady] = useState<boolean>(isFirebaseConfigured);
+  const [firebaseVersion, setFirebaseVersion] = useState<number>(0);
   const [recipesLoading, setRecipesLoading] = useState<boolean>(true);
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [folders, setFolders] = useState<RecipeFolder[]>([]);
   const [groceryItems, setGroceryItems] = useState<GroceryItem[]>([]);
   const [darkMode, setDarkMode] = useState(false);
   const [unitSystem, setUnitSystemState] = useState<UnitSystem>('original');
-  const apiBaseUrl = (process.env.NEXT_PUBLIC_API_BASE_URL || '').trim().replace(/\/+$/, '');
+  const [apiBaseUrl, setApiBaseUrlState] = useState<string>(
+    (process.env.NEXT_PUBLIC_API_BASE_URL || '').trim().replace(/\/+$/, '')
+  );
+  const [needsServerSetup, setNeedsServerSetup] = useState<boolean>(false);
   const [incomingSharedUrl, setIncomingSharedUrl] = useState<string | null>(null);
   const [incomingClippedPage, setIncomingClippedPage] = useState<ClippedPagePayload | null>(null);
 
-  // Hydrate theme & local settings
+  // Hydrate theme, universal APK server connection, & native event listeners
   useEffect(() => {
     const savedTheme = localStorage.getItem('simmerly_theme');
     if (savedTheme === 'dark') {
@@ -131,6 +144,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       savedUnits === 'grams'
     ) {
       setUnitSystemState(savedUnits);
+    }
+
+    const bakedBase = (process.env.NEXT_PUBLIC_API_BASE_URL || '').trim().replace(/\/+$/, '');
+    const savedServerUrl = (localStorage.getItem('simmerly_server_url') || '')
+      .trim()
+      .replace(/\/+$/, '');
+    const offlineChosen = localStorage.getItem('simmerly_offline_mode') === '1';
+
+    if (!bakedBase && savedServerUrl) {
+      setApiBaseUrlState(savedServerUrl);
+      // Silently refresh Firebase web config from the connected Simmerly server
+      fetch(`${savedServerUrl}/api/config`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then(async (data) => {
+          if (data?.firebase && hasValidFirebaseConfig(data.firebase)) {
+            localStorage.setItem('simmerly_firebase_config', JSON.stringify(data.firebase));
+            const ok = await initFirebaseClient(data.firebase);
+            if (ok) {
+              setFirebaseReady(true);
+              setFirebaseVersion((v) => v + 1);
+            }
+          }
+        })
+        .catch(() => {
+          // Offline — cached Firebase config already loaded on boot
+        });
+    } else if (isNativeAndroidApp() && !bakedBase && !savedServerUrl && !offlineChosen) {
+      setNeedsServerSetup(true);
+      setAuthLoading(false);
+      setRecipesLoading(false);
     }
 
     // Check URL query parameter (?importUrl=...) from Android Share Sheet or deep links
@@ -302,25 +345,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Auth listener
+  // Auth listener (re-subscribes if Universal APK dynamically connects to a Firebase server)
   useEffect(() => {
-    if (!isFirebaseConfigured || !auth) {
+    const activeAuth = getFirebaseAuth();
+    if (!firebaseReady || !activeAuth) {
       setAuthLoading(false);
       return;
     }
+    setAuthLoading(true);
     checkGoogleRedirectResult();
-    const unsub = onAuthStateChanged(auth, (firebaseUser) => {
+    const unsub = onAuthStateChanged(activeAuth, (firebaseUser) => {
       setUser(firebaseUser);
       setAuthLoading(false);
     });
     return () => unsub();
-  }, []);
+  }, [firebaseReady, firebaseVersion]);
 
   // Data sync: Cloud Firestore when signed in, LocalStorage otherwise
   useEffect(() => {
     if (authLoading) return;
 
-    if (user && isFirebaseConfigured) {
+    if (user && firebaseReady) {
       setRecipesLoading(true);
       const unsubRecipes = subscribeUserRecipes(user.uid, (cloudRecipes) => {
         setRecipes(cloudRecipes);
@@ -343,7 +388,82 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setGroceryItems(loadLocalGrocery());
       setRecipesLoading(false);
     }
-  }, [user, authLoading]);
+  }, [user, authLoading, firebaseReady]);
+
+  const connectServer = useCallback(async (rawUrl: string) => {
+    const trimmed = rawUrl.trim();
+    if (!trimmed) {
+      throw new Error('Enter your Simmerly URL (for example, https://your-app.vercel.app).');
+    }
+    let normalized = '';
+    try {
+      const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+      normalized = new URL(withProto).origin;
+    } catch {
+      throw new Error('Invalid URL. Enter a full web address like https://your-app.vercel.app.');
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    let data: { appName?: string; firebaseConfigured?: boolean; firebase?: FirebaseWebConfig | null } | null =
+      null;
+    try {
+      const res = await fetch(`${normalized}/api/config`, { signal: controller.signal });
+      if (!res.ok) {
+        throw new Error(`Could not reach Simmerly at ${normalized} (HTTP ${res.status}).`);
+      }
+      data = await res.json();
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw new Error('Timed out connecting to that server. Check the URL and try again.');
+      }
+      throw err instanceof Error
+        ? err
+        : new Error('Could not connect to that server. Make sure it is running Simmerly.');
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (!data || data.appName !== 'Simmerly') {
+      throw new Error('That URL does not appear to be running Simmerly.');
+    }
+
+    localStorage.setItem('simmerly_server_url', normalized);
+    localStorage.removeItem('simmerly_offline_mode');
+    setApiBaseUrlState(normalized);
+
+    if (data.firebase && hasValidFirebaseConfig(data.firebase)) {
+      localStorage.setItem('simmerly_firebase_config', JSON.stringify(data.firebase));
+      const ok = await initFirebaseClient(data.firebase);
+      setFirebaseReady(ok);
+      setFirebaseVersion((v) => v + 1);
+    } else {
+      localStorage.removeItem('simmerly_firebase_config');
+      setFirebaseReady(false);
+    }
+
+    setNeedsServerSetup(false);
+  }, []);
+
+  const disconnectServer = useCallback(async () => {
+    try {
+      await signOutGoogleAccount();
+    } catch {
+      // Ignore
+    }
+    localStorage.removeItem('simmerly_server_url');
+    localStorage.removeItem('simmerly_firebase_config');
+    localStorage.removeItem('simmerly_offline_mode');
+    setUser(null);
+    setApiBaseUrlState('');
+    setFirebaseReady(false);
+    setNeedsServerSetup(true);
+  }, []);
+
+  const useOfflineMode = useCallback(() => {
+    localStorage.setItem('simmerly_offline_mode', '1');
+    setNeedsServerSetup(false);
+  }, []);
 
   const toggleDarkMode = useCallback(() => {
     setDarkMode((prev) => {
@@ -706,13 +826,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         user,
         authLoading,
         recipesLoading,
-        firebaseReady: isFirebaseConfigured,
+        firebaseReady,
         recipes,
         folders,
         groceryItems,
         darkMode,
         unitSystem,
         apiBaseUrl,
+        needsServerSetup,
+        connectServer,
+        disconnectServer,
+        useOfflineMode,
         incomingSharedUrl,
         clearIncomingSharedUrl,
         incomingClippedPage,

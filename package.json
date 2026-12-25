@@ -8,7 +8,9 @@
     "start": "next start -p 3000",
     "lint": "next lint",
     "android:sync": "node scripts/build-android.mjs",
-    "android:apk": "node scripts/build-android.mjs --apk"
+    "android:apk": "node scripts/build-android.mjs --apk",
+    "android:universal": "node scripts/build-android.mjs --universal",
+    "android:universal-apk": "node scripts/build-android.mjs --universal --apk"
   },
   "dependencies": {
     "@capacitor/android": "^7.1.0",

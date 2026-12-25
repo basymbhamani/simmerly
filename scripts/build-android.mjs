@@ -7,6 +7,9 @@ const apiDir = path.join(rootDir, 'src', 'app', 'api');
 const tempApiDir = path.join(rootDir, '.api-route-backup');
 const androidDir = path.join(rootDir, 'android');
 const buildApk = process.argv.includes('--apk');
+const universalMode = process.argv.includes('--universal');
+const envLocalPath = path.join(rootDir, '.env.local');
+const tempEnvLocalPath = path.join(rootDir, '.env.local.build-backup');
 
 function run(cmd, cwd = rootDir, extraEnv = {}) {
   console.log(`\n> ${cmd}`);
@@ -668,7 +671,19 @@ subprojects {
 
 async function main() {
   let movedApi = false;
+  let movedEnvLocal = false;
   try {
+    // In --universal mode (public GitHub Release APK), temporarily hide .env.local so
+    // ZERO personal Firebase keys or Vercel URLs are compiled into the APK!
+    if (universalMode && fs.existsSync(envLocalPath)) {
+      if (fs.existsSync(tempEnvLocalPath)) {
+        fs.rmSync(tempEnvLocalPath, { force: true });
+      }
+      fs.renameSync(envLocalPath, tempEnvLocalPath);
+      movedEnvLocal = true;
+      console.log('Universal APK mode: building with zero baked-in server URL or Firebase config.');
+    }
+
     // 1. Temporarily move Next.js API routes aside for static Capacitor export
     if (fs.existsSync(apiDir)) {
       if (fs.existsSync(tempApiDir)) {
@@ -685,11 +700,26 @@ async function main() {
     }
 
     // 2. Build static web bundle into out/
-    run('npx next build', rootDir, { CAPACITOR_BUILD: 'true' });
+    const nextEnv = universalMode
+      ? {
+          CAPACITOR_BUILD: 'true',
+          NEXT_PUBLIC_API_BASE_URL: '',
+          NEXT_PUBLIC_FIREBASE_API_KEY: '',
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: '',
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: '',
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: '',
+          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: '',
+          NEXT_PUBLIC_FIREBASE_APP_ID: '',
+        }
+      : { CAPACITOR_BUILD: 'true' };
+    run('npx next build', rootDir, nextEnv);
   } finally {
-    // Always restore API routes!
+    // Always restore API routes and .env.local!
     if (movedApi && fs.existsSync(tempApiDir)) {
       fs.renameSync(tempApiDir, apiDir);
+    }
+    if (movedEnvLocal && fs.existsSync(tempEnvLocalPath)) {
+      fs.renameSync(tempEnvLocalPath, envLocalPath);
     }
   }
 

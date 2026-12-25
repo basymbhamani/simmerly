@@ -41,6 +41,9 @@ export function SimmerlyApp() {
   const {
     user,
     recipesLoading,
+    needsServerSetup,
+    connectServer,
+    useOfflineMode,
     recipes,
     folders,
     groceryItems,
@@ -67,6 +70,9 @@ export function SimmerlyApp() {
   const [importAutoExtract, setImportAutoExtract] = useState(false);
   const [importClippedPage, setImportClippedPage] = useState<ClippedPagePayload | null>(null);
   const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null);
+  const [serverUrlInput, setServerUrlInput] = useState('');
+  const [connectingServer, setConnectingServer] = useState(false);
+  const [serverConnectError, setServerConnectError] = useState<string | null>(null);
 
   // Auto-open Smart Import & start extracting immediately when Android Share Sheet passes a link!
   useEffect(() => {
@@ -188,6 +194,82 @@ export function SimmerlyApp() {
     setOnlyQuick(false);
     setSearchQuery('');
   };
+
+  if (needsServerSetup) {
+    const handleConnect = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setServerConnectError(null);
+      setConnectingServer(true);
+      try {
+        await connectServer(serverUrlInput);
+        setActiveTab('profile');
+      } catch (err) {
+        setServerConnectError(
+          err instanceof Error ? err.message : 'Could not connect to that server.'
+        );
+      } finally {
+        setConnectingServer(false);
+      }
+    };
+
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[#FAF8F5] p-6 text-stone-900 dark:bg-[#131110] dark:text-stone-100">
+        <div className="w-full max-w-md rounded-3xl border border-stone-200/80 bg-white p-7 shadow-card dark:border-stone-800 dark:bg-stone-900">
+          <div className="flex flex-col items-center text-center">
+            <SimmerlyLogo className="h-16 w-16" />
+            <h1 className="mt-4 font-serif text-2xl font-bold tracking-tight">
+              Connect to Simmerly
+            </h1>
+            <p className="mt-1.5 text-sm text-stone-500 dark:text-stone-400">
+              Enter your self-hosted Simmerly web URL to sync your recipes and sign in with Google.
+            </p>
+          </div>
+
+          <form onSubmit={handleConnect} className="mt-6 space-y-3.5">
+            <div>
+              <label
+                htmlFor="simmerly-server-url"
+                className="mb-1.5 block text-xs font-semibold text-stone-500"
+              >
+                Your Simmerly URL
+              </label>
+              <input
+                id="simmerly-server-url"
+                type="url"
+                required
+                value={serverUrlInput}
+                onChange={(e) => setServerUrlInput(e.target.value)}
+                placeholder="https://your-simmerly.vercel.app"
+                className="w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-900 outline-none transition focus:border-simmerly-accent focus:bg-white focus:ring-2 focus:ring-simmerly-accent/15 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-100"
+              />
+            </div>
+
+            {serverConnectError && (
+              <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:bg-red-950/50 dark:text-red-300">
+                {serverConnectError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={connectingServer}
+              className="flex w-full items-center justify-center rounded-2xl bg-simmerly-accent px-5 py-3.5 text-sm font-semibold text-white shadow-md shadow-simmerly-accent/20 transition hover:bg-simmerly-accentHover disabled:opacity-60"
+            >
+              {connectingServer ? 'Connecting...' : 'Connect'}
+            </button>
+          </form>
+
+          <button
+            type="button"
+            onClick={useOfflineMode}
+            className="mt-4 block w-full text-center text-xs font-medium text-stone-400 hover:text-stone-600 dark:hover:text-stone-300"
+          >
+            Continue offline on this device
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-dvh flex-col pb-24 sm:pb-10">

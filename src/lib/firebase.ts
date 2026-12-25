@@ -1,4 +1,4 @@
-import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
+import { initializeApp, getApps, deleteApp, FirebaseApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
@@ -18,7 +18,16 @@ import {
   Firestore,
 } from 'firebase/firestore';
 
-const firebaseConfig = {
+export interface FirebaseWebConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  appId: string;
+}
+
+const envFirebaseConfig: FirebaseWebConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || '',
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || '',
   projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || '',
@@ -27,37 +36,93 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || '',
 };
 
-export const isFirebaseConfigured = Boolean(
-  firebaseConfig.apiKey &&
-    firebaseConfig.authDomain &&
-    firebaseConfig.projectId &&
-    firebaseConfig.appId
-);
+export function hasValidFirebaseConfig(cfg?: Partial<FirebaseWebConfig> | null): cfg is FirebaseWebConfig {
+  return Boolean(cfg && cfg.apiKey && cfg.authDomain && cfg.projectId && cfg.appId);
+}
 
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
 let db: Firestore | null = null;
 let googleProvider: GoogleAuthProvider | null = null;
+let activeProjectId = '';
 
-if (isFirebaseConfigured) {
-  app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
-  auth = getAuth(app);
-  try {
-    db = initializeFirestore(app, {
-      localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager(),
-      }),
-      experimentalAutoDetectLongPolling: true,
-    });
-  } catch {
-    try {
-      db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
-    } catch {
-      db = getFirestore(app);
-    }
+export let isFirebaseConfigured = false;
+
+function bootstrapFirebase(cfg: FirebaseWebConfig): boolean {
+  if (!hasValidFirebaseConfig(cfg)) return false;
+  if (app && activeProjectId === cfg.projectId) {
+    isFirebaseConfigured = true;
+    return true;
   }
-  googleProvider = new GoogleAuthProvider();
-  googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+  try {
+    app = getApps().length > 0 ? getApps()[0] : initializeApp(cfg);
+    activeProjectId = cfg.projectId;
+    auth = getAuth(app);
+    try {
+      db = initializeFirestore(app, {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+        experimentalAutoDetectLongPolling: true,
+      });
+    } catch {
+      try {
+        db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+      } catch {
+        db = getFirestore(app);
+      }
+    }
+    googleProvider = new GoogleAuthProvider();
+    googleProvider.setCustomParameters({ prompt: 'select_account' });
+    isFirebaseConfigured = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function initFirebaseClient(cfg: FirebaseWebConfig): Promise<boolean> {
+  if (!hasValidFirebaseConfig(cfg)) return false;
+  if (app && activeProjectId && activeProjectId !== cfg.projectId) {
+    try {
+      await deleteApp(app);
+    } catch {
+      // Ignore cleanup error
+    }
+    app = null;
+    auth = null;
+    db = null;
+    googleProvider = null;
+    activeProjectId = '';
+    isFirebaseConfigured = false;
+  }
+  return bootstrapFirebase(cfg);
+}
+
+// Initialize immediately on boot from build-time env vars (Web) or cached runtime config (Universal APK)
+if (hasValidFirebaseConfig(envFirebaseConfig)) {
+  bootstrapFirebase(envFirebaseConfig);
+} else if (typeof window !== 'undefined') {
+  try {
+    const raw = localStorage.getItem('simmerly_firebase_config');
+    if (raw) {
+      const parsed = JSON.parse(raw) as FirebaseWebConfig;
+      if (hasValidFirebaseConfig(parsed)) {
+        bootstrapFirebase(parsed);
+      }
+    }
+  } catch {
+    // Ignore malformed cache
+  }
+}
+
+export function getFirebaseAuth(): Auth | null {
+  return auth;
+}
+
+export function getFirestoreDb(): Firestore | null {
+  return db;
 }
 
 export { app, auth, db, googleProvider };
@@ -74,7 +139,7 @@ export function isNativeAndroidApp(): boolean {
 export async function signInWithGoogleAccount(apiBaseUrl?: string): Promise<User | null> {
   if (!auth || !googleProvider) {
     throw new Error(
-      'Firebase is not configured yet. Add your Firebase project keys to .env.local to enable Google Sign-In.'
+      'Connect your Simmerly server first (or configure Firebase on your server) to enable Google Sign-In.'
     );
   }
 
@@ -83,9 +148,7 @@ export async function signInWithGoogleAccount(apiBaseUrl?: string): Promise<User
   if (isNativeAndroidApp()) {
     const base = (apiBaseUrl || process.env.NEXT_PUBLIC_API_BASE_URL || '').replace(/\/+$/, '');
     if (!base) {
-      throw new Error(
-        'Set NEXT_PUBLIC_API_BASE_URL in .env.local to your deployed Simmerly URL before building the Android APK.'
-      );
+      throw new Error('Connect your Simmerly server URL first to sign in on Android.');
     }
     const authUrl = `${base}/mobile-auth`;
     const win = window as unknown as {

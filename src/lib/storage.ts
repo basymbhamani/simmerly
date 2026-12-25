@@ -8,7 +8,7 @@ import {
   setDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { db } from './firebase';
+import { getFirestoreDb } from './firebase';
 import { GroceryItem, Recipe, RecipeFolder } from '@/types/recipe';
 import { DEFAULT_FOLDERS, SAMPLE_RECIPES } from './sample-recipes';
 
@@ -94,6 +94,7 @@ export function subscribeUserRecipes(
   uid: string,
   onData: (recipes: Recipe[]) => void
 ): () => void {
+  const db = getFirestoreDb();
   if (!db) return () => {};
   const q = query(
     collection(db, 'users', uid, 'recipes'),
@@ -109,6 +110,7 @@ export function subscribeUserFolders(
   uid: string,
   onData: (folders: RecipeFolder[]) => void
 ): () => void {
+  const db = getFirestoreDb();
   if (!db) return () => {};
   const q = query(
     collection(db, 'users', uid, 'folders'),
@@ -124,6 +126,7 @@ export function subscribeUserGrocery(
   uid: string,
   onData: (items: GroceryItem[]) => void
 ): () => void {
+  const db = getFirestoreDb();
   if (!db) return () => {};
   const q = query(
     collection(db, 'users', uid, 'groceryItems'),
@@ -136,6 +139,7 @@ export function subscribeUserGrocery(
 }
 
 export async function upsertCloudRecipe(uid: string, recipe: Recipe): Promise<void> {
+  const db = getFirestoreDb();
   if (!db) return;
   await setDoc(
     doc(db, 'users', uid, 'recipes', recipe.id),
@@ -145,11 +149,13 @@ export async function upsertCloudRecipe(uid: string, recipe: Recipe): Promise<vo
 }
 
 export async function deleteCloudRecipe(uid: string, recipeId: string): Promise<void> {
+  const db = getFirestoreDb();
   if (!db) return;
   await deleteDoc(doc(db, 'users', uid, 'recipes', recipeId));
 }
 
 export async function upsertCloudFolder(uid: string, folder: RecipeFolder): Promise<void> {
+  const db = getFirestoreDb();
   if (!db) return;
   await setDoc(
     doc(db, 'users', uid, 'folders', folder.id),
@@ -159,11 +165,13 @@ export async function upsertCloudFolder(uid: string, folder: RecipeFolder): Prom
 }
 
 export async function deleteCloudFolder(uid: string, folderId: string): Promise<void> {
+  const db = getFirestoreDb();
   if (!db) return;
   await deleteDoc(doc(db, 'users', uid, 'folders', folderId));
 }
 
 export async function upsertCloudGroceryItem(uid: string, item: GroceryItem): Promise<void> {
+  const db = getFirestoreDb();
   if (!db) return;
   await setDoc(
     doc(db, 'users', uid, 'groceryItems', item.id),
@@ -176,6 +184,7 @@ export async function upsertManyCloudGroceryItems(
   uid: string,
   items: GroceryItem[]
 ): Promise<void> {
+  const db = getFirestoreDb();
   if (!db || items.length === 0) return;
   const batch = writeBatch(db);
   for (const item of items) {
@@ -189,6 +198,7 @@ export async function upsertManyCloudGroceryItems(
 }
 
 export async function deleteCloudGroceryItem(uid: string, itemId: string): Promise<void> {
+  const db = getFirestoreDb();
   if (!db) return;
   await deleteDoc(doc(db, 'users', uid, 'groceryItems', itemId));
 }
@@ -197,6 +207,7 @@ export async function deleteManyCloudGroceryItems(
   uid: string,
   itemIds: string[]
 ): Promise<void> {
+  const db = getFirestoreDb();
   if (!db || itemIds.length === 0) return;
   const batch = writeBatch(db);
   for (const id of itemIds) {
@@ -210,6 +221,7 @@ export async function syncLocalToCloud(
   recipes: Recipe[],
   folders: RecipeFolder[]
 ): Promise<void> {
+  const db = getFirestoreDb();
   if (!db) return;
   const batch = writeBatch(db);
   for (const folder of folders) {
