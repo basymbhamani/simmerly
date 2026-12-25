@@ -28,10 +28,11 @@ chrome.storage.local.get([STORAGE_KEY], (res) => {
   }
 });
 
-urlInput.addEventListener('change', () => {
+urlInput.addEventListener('input', () => {
   const clean = normalizeAppUrl(urlInput.value);
   if (clean) {
     chrome.storage.local.set({ [STORAGE_KEY]: clean });
+    setStatus('Simmerly URL saved.', 'ok');
   }
 });
 
