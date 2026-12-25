@@ -2,6 +2,8 @@
 
 A self-hosted, minimalist recipe box for Web and Android. Save recipes from **TikTok, YouTube, YouTube Shorts, Instagram Reels, and recipe websites** with instant structured extraction, unit conversion, 5-star dish ratings, distraction-free cooking mode, and real-time cloud sync.
 
+https://github.com/user-attachments/assets/52d18577-e075-4aed-bc03-d79e48504628
+
 ## Features
 - **1-Tap Recipe Importing:** Paste or share links from websites, TikTok, YouTube, and Instagram Reels. Reads Schema.org Recipe JSON-LD directly (zero AI wait when available) with fast AI fallback for social videos and articles.
 - **Desktop Chrome Clipper & Android In-App Browser:** Save recipes from websites that block server scrapers directly from your own browser.
