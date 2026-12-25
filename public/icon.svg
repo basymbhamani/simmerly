@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect width="128" height="128" rx="28" fill="#E85D2A"/>
+  <!-- Steam swirl & herb leaf -->
+  <path d="M62 54C56 47 56 38 63 32C68 28 70 22 65 18C61 15 55 18 57 23" stroke="#FAF8F5" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M51 52C47 46 47 39 51 34" stroke="#FAF8F5" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M64 56C65 44 74 34 88 30C86 44 77 54 64 56Z" fill="#FAF8F5"/>
+  <!-- Open cookbook -->
+  <path d="M28 60C41 58 54 61 64 69C74 61 87 58 100 60V96C87 94 74 97 64 104C54 97 41 94 28 96V60Z" stroke="#FAF8F5" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M64 69V104" stroke="#FAF8F5" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M52 75C58 78 62 82 64 87C66 82 70 78 76 75" stroke="#FAF8F5" stroke-width="3.5" stroke-linecap="round"/>
+</svg>

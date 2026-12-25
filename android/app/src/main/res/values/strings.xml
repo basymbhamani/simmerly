@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Simmerly</string>
+    <string name="title_activity_main">Simmerly</string>
+    <string name="package_name">com.simmerly.recipes</string>
+    <string name="custom_url_scheme">com.simmerly.recipes</string>
+</resources>

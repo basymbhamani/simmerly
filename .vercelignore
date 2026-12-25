@@ -1,0 +1,5 @@
+android/
+out/
+.next/
+node_modules/
+scripts/verify-core.mjs
