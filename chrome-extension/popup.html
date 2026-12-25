@@ -16,11 +16,16 @@
         background: #faf8f5;
         color: #1c1917;
       }
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 12px;
+      }
       .brand {
         display: flex;
         align-items: center;
         gap: 10px;
-        margin-bottom: 12px;
       }
       .brand img {
         width: 34px;
@@ -33,11 +38,32 @@
         font-size: 19px;
         line-height: 1.1;
       }
+      .icon-btn {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border: 1px solid #e7e5e4;
+        border-radius: 8px;
+        background: #fff;
+        color: #78716c;
+        font-size: 14px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+      .icon-btn:hover {
+        background: #f5f5f4;
+        color: #1c1917;
+      }
       p {
         margin: 0 0 12px;
         font-size: 12px;
         line-height: 1.45;
         color: #57534e;
+      }
+      .hidden {
+        display: none !important;
       }
       .url-row {
         margin-bottom: 12px;
@@ -54,7 +80,7 @@
         border: 1px solid #d6d3d1;
         border-radius: 10px;
         background: #fff;
-        padding: 8px 10px;
+        padding: 9px 10px;
         font-size: 12px;
         color: #1c1917;
         outline: none;
@@ -62,7 +88,7 @@
       .url-row input:focus {
         border-color: #e85d2a;
       }
-      button {
+      .primary-btn {
         width: 100%;
         border: none;
         border-radius: 14px;
@@ -74,12 +100,28 @@
         cursor: pointer;
         transition: background 0.15s ease;
       }
-      button:hover {
+      .primary-btn:hover {
         background: #d14d1d;
       }
-      button:disabled {
+      .primary-btn:disabled {
         opacity: 0.6;
         cursor: default;
+      }
+      .secondary-link {
+        display: block;
+        width: 100%;
+        margin-top: 8px;
+        border: none;
+        background: none;
+        padding: 4px;
+        font-size: 11px;
+        font-weight: 500;
+        color: #78716c;
+        cursor: pointer;
+        text-align: center;
+      }
+      .secondary-link:hover {
+        color: #1c1917;
       }
       #status {
         margin-top: 10px;
@@ -96,16 +138,33 @@
     </style>
   </head>
   <body>
-    <div class="brand">
-      <img src="icon128.png" alt="Simmerly" />
-      <h1>Simmerly</h1>
+    <div class="header">
+      <div class="brand">
+        <img src="icon128.png" alt="Simmerly" />
+        <h1>Simmerly</h1>
+      </div>
+      <button id="settingsBtn" class="icon-btn hidden" type="button" title="Change Simmerly URL">
+        ⚙
+      </button>
     </div>
-    <p>Clip the recipe from this page directly into your recipe box.</p>
-    <div class="url-row">
-      <label for="appUrlInput">Your Simmerly URL</label>
-      <input id="appUrlInput" type="url" placeholder="https://your-simmerly.vercel.app" />
+
+    <!-- State 1: First-time setup (or changing server URL) -->
+    <form id="setupView" class="hidden">
+      <p>Connect your self-hosted Simmerly site once to start clipping recipes.</p>
+      <div class="url-row">
+        <label for="appUrlInput">Your Simmerly URL</label>
+        <input id="appUrlInput" type="url" placeholder="https://your-simmerly.vercel.app" required />
+      </div>
+      <button id="connectBtn" class="primary-btn" type="submit">Connect</button>
+      <button id="cancelSetupBtn" class="secondary-link hidden" type="button">Cancel</button>
+    </form>
+
+    <!-- State 2: Ready to clip -->
+    <div id="clipView" class="hidden">
+      <p>Save the recipe from this page directly into your Simmerly recipe box.</p>
+      <button id="clipBtn" class="primary-btn" type="button">Save This Recipe</button>
     </div>
-    <button id="clipBtn" type="button">Save This Recipe</button>
+
     <div id="status"></div>
     <script src="popup.js"></script>
   </body>

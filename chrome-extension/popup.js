@@ -1,8 +1,15 @@
 const STORAGE_KEY = 'simmerly_app_url';
 
-const btn = document.getElementById('clipBtn');
+const setupView = document.getElementById('setupView');
+const clipView = document.getElementById('clipView');
+const settingsBtn = document.getElementById('settingsBtn');
+const cancelSetupBtn = document.getElementById('cancelSetupBtn');
+const connectBtn = document.getElementById('connectBtn');
+const clipBtn = document.getElementById('clipBtn');
 const urlInput = document.getElementById('appUrlInput');
 const statusEl = document.getElementById('status');
+
+let savedAppUrl = '';
 
 function setStatus(msg, cls = '') {
   statusEl.textContent = msg;
@@ -21,18 +28,69 @@ function normalizeAppUrl(raw) {
   }
 }
 
-// Load saved Simmerly URL on popup open
+function showSetup(allowCancel) {
+  setStatus('');
+  urlInput.value = savedAppUrl ? savedAppUrl.replace(/\/+$/, '') : '';
+  setupView.classList.remove('hidden');
+  clipView.classList.add('hidden');
+  settingsBtn.classList.add('hidden');
+  if (allowCancel && savedAppUrl) {
+    cancelSetupBtn.classList.remove('hidden');
+  } else {
+    cancelSetupBtn.classList.add('hidden');
+  }
+  urlInput.focus();
+}
+
+function showClip(msg = '', cls = '') {
+  setStatus(msg, cls);
+  setupView.classList.add('hidden');
+  clipView.classList.remove('hidden');
+  settingsBtn.classList.remove('hidden');
+}
+
+// Initialize popup view based on whether a Simmerly URL is already saved
 chrome.storage.local.get([STORAGE_KEY], (res) => {
-  if (res && typeof res[STORAGE_KEY] === 'string' && res[STORAGE_KEY]) {
-    urlInput.value = res[STORAGE_KEY].replace(/\/+$/, '');
+  const existing = res && typeof res[STORAGE_KEY] === 'string' ? normalizeAppUrl(res[STORAGE_KEY]) : '';
+  if (existing) {
+    savedAppUrl = existing;
+    showClip();
+  } else {
+    showSetup(false);
   }
 });
 
-urlInput.addEventListener('input', () => {
-  const clean = normalizeAppUrl(urlInput.value);
-  if (clean) {
-    chrome.storage.local.set({ [STORAGE_KEY]: clean });
-    setStatus('Simmerly URL saved.', 'ok');
+settingsBtn.addEventListener('click', () => showSetup(true));
+cancelSetupBtn.addEventListener('click', () => showClip());
+
+setupView.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const normalized = normalizeAppUrl(urlInput.value);
+  if (!normalized) {
+    setStatus('Enter a valid URL (e.g. https://your-simmerly.vercel.app).', 'error');
+    return;
+  }
+
+  connectBtn.disabled = true;
+  setStatus('Connecting...');
+
+  try {
+    const res = await fetch(`${normalized}api/config`);
+    if (!res.ok) {
+      throw new Error(`Could not reach Simmerly at that URL (HTTP ${res.status}).`);
+    }
+    const data = await res.json().catch(() => null);
+    if (!data || data.appName !== 'Simmerly') {
+      throw new Error('That URL does not appear to be running Simmerly.');
+    }
+
+    savedAppUrl = normalized;
+    await chrome.storage.local.set({ [STORAGE_KEY]: normalized });
+    showClip('Connected! Open any recipe page to save.', 'ok');
+  } catch (err) {
+    setStatus(err instanceof Error ? err.message : 'Could not connect to that URL.', 'error');
+  } finally {
+    connectBtn.disabled = false;
   }
 });
 
@@ -145,18 +203,14 @@ function waitForTabComplete(tabId) {
   });
 }
 
-btn.addEventListener('click', async () => {
-  const appUrl = normalizeAppUrl(urlInput.value);
-  if (!appUrl) {
-    setStatus('Enter your Simmerly URL first.', 'error');
-    urlInput.focus();
+clipBtn.addEventListener('click', async () => {
+  if (!savedAppUrl) {
+    showSetup(false);
     return;
   }
 
-  chrome.storage.local.set({ [STORAGE_KEY]: appUrl });
-  const tabPattern = `${appUrl}*`;
-
-  btn.disabled = true;
+  const tabPattern = `${savedAppUrl}*`;
+  clipBtn.disabled = true;
   setStatus('Reading recipe from page...');
 
   try {
@@ -185,7 +239,7 @@ btn.addEventListener('click', async () => {
     }
 
     if (!targetTab || !targetTab.id) {
-      targetTab = await chrome.tabs.create({ url: appUrl, active: false });
+      targetTab = await chrome.tabs.create({ url: savedAppUrl, active: false });
       if (!targetTab?.id) throw new Error('Could not open Simmerly.');
     }
 
@@ -207,6 +261,6 @@ btn.addEventListener('click', async () => {
     window.close();
   } catch (err) {
     setStatus(err instanceof Error ? err.message : 'Could not clip this page.', 'error');
-    btn.disabled = false;
+    clipBtn.disabled = false;
   }
 });
